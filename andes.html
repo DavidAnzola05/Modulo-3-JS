@@ -1,0 +1,533 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>CRUD - Ejemplo JavaScript (localStorage)</title>
+<style>
+  :root{
+    --bg:#f6f7fb; --card:#ffffff; --primary:#2b6cb0; --danger:#e53e3e;
+    --muted:#6b7280; --success:#059669; --glass: rgba(43,108,176,0.08);
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+  }
+  html,body{height:100%; margin:0; background:var(--bg); color:#111827;}
+  .container{max-width:1000px; margin:32px auto; padding:20px;}
+  header{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;}
+  h1{font-size:20px;margin:0;}
+  .card{background:var(--card); border-radius:12px; padding:18px; box-shadow:0 6px 18px rgba(15,23,42,0.06);}
+  form{display:grid; gap:12px;}
+  .row{display:flex; gap:12px;}
+  input[type="text"], textarea, select{
+    width:100%; padding:10px 12px; border-radius:8px; border:1px solid #e6e9ef; font-size:14px;
+    background:linear-gradient(180deg,#fff,#fbfdff);
+  }
+  textarea{min-height:80px; resize:vertical;}
+  label{font-size:13px;color:var(--muted);}
+  .actions{display:flex; gap:8px; align-items:center;}
+  button{padding:8px 12px; border-radius:8px; border:0; cursor:pointer; font-weight:600;}
+  button.primary{background:var(--primary); color:white;}
+  button.ghost{background:transparent; border:1px solid #d1d5db; color:#111827;}
+  button.danger{background:var(--danger); color:white;}
+  .toolbar{display:flex; gap:8px; align-items:center; margin-bottom:12px;}
+  .search{flex:1;}
+  table{width:100%; border-collapse:collapse; margin-top:12px;}
+  th,td{padding:10px 12px; text-align:left; border-bottom:1px solid #f1f5f9;}
+  th{font-size:13px; color:var(--muted); font-weight:600;}
+  .muted{color:var(--muted); font-size:13px;}
+  .small{font-size:13px;}
+  .pill{display:inline-block;padding:5px 8px;border-radius:999px;background:var(--glass);font-weight:600;font-size:13px}
+  .center{display:flex; align-items:center; gap:8px;}
+  .empty{padding:20px;text-align:center;color:var(--muted)}
+  /* modal */
+  .modal-back{position:fixed; inset:0;background:rgba(2,6,23,0.4); display:none; align-items:center; justify-content:center;}
+  .modal{width:520px; max-width:95%; background:var(--card); padding:18px; border-radius:10px; box-shadow:0 10px 30px rgba(2,6,23,0.18);}
+  .flex-between{display:flex; justify-content:space-between; align-items:center;}
+  @media (max-width:640px){
+    .row{flex-direction:column;}
+    header{flex-direction:column; gap:12px; align-items:flex-start;}
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>CRUD — Productos (JS + localStorage)</h1>
+    <div class="muted">Proyecto de ejemplo | Guarda los datos en tu navegador</div>
+  </header>
+
+  <section class="card" aria-labelledby="form-title">
+    <div class="flex-between">
+      <h2 id="form-title" style="font-size:16px;margin:0">Crear nuevo producto</h2>
+      <div class="muted small">Campos obligatorios: <strong>Nombre</strong>, <strong>Precio</strong></div>
+    </div>
+
+    <form id="productForm" autocomplete="off">
+      <div class="row">
+        <div style="flex:1">
+          <label for="name">Nombre</label>
+          <input id="name" name="name" type="text" placeholder="Nombre del producto" required />
+        </div>
+        <div style="width:160px">
+          <label for="price">Precio (USD)</label>
+          <input id="price" name="price" type="text" placeholder="Ej: 9.99" required />
+        </div>
+      </div>
+
+      <div class="row">
+        <div style="flex:1">
+          <label for="category">Categoría</label>
+          <select id="category" name="category">
+            <option value="general">General</option>
+            <option value="tecnologia">Tecnología</option>
+            <option value="hogar">Hogar</option>
+            <option value="ropa">Ropa</option>
+          </select>
+        </div>
+        <div style="width:160px">
+          <label for="stock">Stock</label>
+          <input id="stock" name="stock" type="text" placeholder="Cantidad" />
+        </div>
+      </div>
+
+      <div>
+        <label for="description">Descripción</label>
+        <textarea id="description" name="description" placeholder="Descripción breve..."></textarea>
+      </div>
+
+      <div class="actions" style="margin-top:6px;">
+        <button class="primary" type="submit" id="submitBtn">Guardar</button>
+        <button type="button" class="ghost" id="clearBtn">Limpiar</button>
+        <div style="flex:1"></div>
+        <div class="muted small" id="formMsg" aria-live="polite"></div>
+      </div>
+    </form>
+  </section>
+
+  <section style="height:12px"></section>
+
+  <section class="card">
+    <div class="toolbar">
+      <input id="search" class="search" type="text" placeholder="Buscar por nombre o categoría..." />
+      <select id="sort">
+        <option value="created_desc">Últimos</option>
+        <option value="created_asc">Más antiguos</option>
+        <option value="price_asc">Precio ↑</option>
+        <option value="price_desc">Precio ↓</option>
+        <option value="name_asc">Nombre A→Z</option>
+      </select>
+      <button class="ghost" id="exportBtn">Exportar JSON</button>
+      <button class="ghost" id="importBtn">Importar JSON</button>
+      <input id="fileImport" type="file" accept=".json,application/json" style="display:none" />
+    </div>
+
+    <div id="tableWrap">
+      <table id="productsTable" aria-live="polite">
+        <thead>
+          <tr>
+            <th>Producto</th>
+            <th>Categoría</th>
+            <th>Precio</th>
+            <th>Stock</th>
+            <th style="width:170px">Acciones</th>
+          </tr>
+        </thead>
+        <tbody id="productsTbody">
+          <!-- filas -->
+        </tbody>
+      </table>
+      <div id="empty" class="empty" style="display:none">No hay productos. Crea uno usando el formulario.</div>
+    </div>
+  </section>
+</div>
+
+<!-- Modal edición -->
+<div id="modalEdit" class="modal-back" role="dialog" aria-modal="true" aria-hidden="true">
+  <div class="modal" role="document">
+    <div class="flex-between" style="margin-bottom:12px;">
+      <strong>Editar producto</strong>
+      <button id="closeModal" class="ghost">Cerrar</button>
+    </div>
+    <form id="editForm">
+      <input id="editId" type="hidden" />
+      <div style="display:grid;gap:10px;">
+        <div>
+          <label for="editName">Nombre</label>
+          <input id="editName" type="text" required />
+        </div>
+        <div class="row">
+          <div style="flex:1">
+            <label for="editCategory">Categoría</label>
+            <select id="editCategory">
+              <option value="general">General</option>
+              <option value="tecnologia">Tecnología</option>
+              <option value="hogar">Hogar</option>
+              <option value="ropa">Ropa</option>
+            </select>
+          </div>
+          <div style="width:160px">
+            <label for="editPrice">Precio</label>
+            <input id="editPrice" type="text" required />
+          </div>
+        </div>
+        <div>
+          <label for="editStock">Stock</label>
+          <input id="editStock" type="text" />
+        </div>
+        <div>
+          <label for="editDescription">Descripción</label>
+          <textarea id="editDescription"></textarea>
+        </div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;">
+          <button class="ghost" type="button" id="cancelEdit">Cancelar</button>
+          <button class="primary" type="submit">Actualizar</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+/*
+  CRUD simple con localStorage
+  - Key localStorage: 'crud_productos_v1'
+  - Producto: { id, name, price, category, stock, description, createdAt, updatedAt }
+*/
+
+const STORAGE_KEY = 'crud_productos_v1';
+
+const form = document.getElementById('productForm');
+const submitBtn = document.getElementById('submitBtn');
+const clearBtn = document.getElementById('clearBtn');
+const formMsg = document.getElementById('formMsg');
+
+const nameInput = document.getElementById('name');
+const priceInput = document.getElementById('price');
+const categoryInput = document.getElementById('category');
+const stockInput = document.getElementById('stock');
+const descriptionInput = document.getElementById('description');
+
+const productsTbody = document.getElementById('productsTbody');
+const emptyEl = document.getElementById('empty');
+
+const searchInput = document.getElementById('search');
+const sortSelect = document.getElementById('sort');
+
+const modalBack = document.getElementById('modalEdit');
+const editForm = document.getElementById('editForm');
+const editId = document.getElementById('editId');
+const editName = document.getElementById('editName');
+const editCategory = document.getElementById('editCategory');
+const editPrice = document.getElementById('editPrice');
+const editStock = document.getElementById('editStock');
+const editDescription = document.getElementById('editDescription');
+const closeModal = document.getElementById('closeModal');
+const cancelEdit = document.getElementById('cancelEdit');
+
+const exportBtn = document.getElementById('exportBtn');
+const importBtn = document.getElementById('importBtn');
+const fileImport = document.getElementById('fileImport');
+
+let productos = []; // cache en memoria
+
+/* --- utilidades --- */
+function uid() {
+  return String(Date.now()) + Math.random().toString(36).slice(2,8);
+}
+function toNumberSafe(v){ const n = parseFloat(String(v).replace(',', '.')); return Number.isFinite(n)? n : 0; }
+function formatPrice(n){ return '$' + Number(n).toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2}); }
+
+/* --- almacenamiento --- */
+function loadFromStorage(){
+  try{
+    const raw = localStorage.getItem(STORAGE_KEY);
+    productos = raw ? JSON.parse(raw) : [];
+  }catch(e){
+    console.error('Error parseando storage', e);
+    productos = [];
+  }
+}
+function saveToStorage(){
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(productos));
+}
+
+/* --- render --- */
+function renderList(){
+  const q = searchInput.value.trim().toLowerCase();
+  let list = productos.slice();
+
+  // filtro
+  if(q){
+    list = list.filter(p => p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q) || (p.description||'').toLowerCase().includes(q));
+  }
+  // sort
+  const sort = sortSelect.value;
+  list.sort((a,b)=>{
+    if(sort === 'created_desc') return b.createdAt - a.createdAt;
+    if(sort === 'created_asc') return a.createdAt - b.createdAt;
+    if(sort === 'price_asc') return toNumberSafe(a.price) - toNumberSafe(b.price);
+    if(sort === 'price_desc') return toNumberSafe(b.price) - toNumberSafe(a.price);
+    if(sort === 'name_asc') return a.name.localeCompare(b.name);
+    return 0;
+  });
+
+  productsTbody.innerHTML = '';
+  if(list.length === 0){
+    emptyEl.style.display = 'block';
+    return;
+  } else {
+    emptyEl.style.display = 'none';
+  }
+
+  for(const p of list){
+    const tr = document.createElement('tr');
+
+    const tdName = document.createElement('td');
+    tdName.innerHTML = '<strong>' + escapeHtml(p.name) + '</strong><div class="muted small">' + (new Date(p.createdAt)).toLocaleString() + '</div>';
+    tr.appendChild(tdName);
+
+    const tdCat = document.createElement('td');
+    tdCat.innerHTML = '<span class="pill">' + escapeHtml(p.category) + '</span>';
+    tr.appendChild(tdCat);
+
+    const tdPrice = document.createElement('td');
+    tdPrice.textContent = formatPrice(p.price);
+    tr.appendChild(tdPrice);
+
+    const tdStock = document.createElement('td');
+    tdStock.textContent = p.stock ? String(p.stock) : '-';
+    tr.appendChild(tdStock);
+
+    const tdActions = document.createElement('td');
+    tdActions.className = 'center';
+    // ver / editar / borrar
+    const btnView = document.createElement('button');
+    btnView.className = 'ghost';
+    btnView.textContent = 'Ver';
+    btnView.title = 'Ver descripción';
+    btnView.onclick = ()=> alert((p.description && p.description.trim()) ? p.description : 'Sin descripción');
+    tdActions.appendChild(btnView);
+
+    const btnEdit = document.createElement('button');
+    btnEdit.className = 'primary';
+    btnEdit.textContent = 'Editar';
+    btnEdit.onclick = ()=> openEditModal(p.id);
+    tdActions.appendChild(btnEdit);
+
+    const btnDel = document.createElement('button');
+    btnDel.className = 'danger';
+    btnDel.textContent = 'Eliminar';
+    btnDel.onclick = ()=> handleDelete(p.id);
+    tdActions.appendChild(btnDel);
+
+    tr.appendChild(tdActions);
+    productsTbody.appendChild(tr);
+  }
+}
+
+/* --- escape para seguridad XSS en contenido generado dinamicamente --- */
+function escapeHtml(str){
+  if(!str) return '';
+  return String(str)
+    .replace(/&/g,'&amp;')
+    .replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;')
+    .replace(/'/g,'&#39;');
+}
+
+/* --- CRUD ops --- */
+function addProduct(data){
+  const producto = {
+    id: uid(),
+    name: data.name,
+    price: toNumberSafe(data.price),
+    category: data.category || 'general',
+    stock: data.stock ? Number(data.stock) : 0,
+    description: data.description || '',
+    createdAt: Date.now(),
+    updatedAt: Date.now()
+  };
+  productos.push(producto);
+  saveToStorage();
+  renderList();
+  return producto;
+}
+
+function updateProduct(id, updates){
+  const i = productos.findIndex(p => p.id === id);
+  if(i === -1) return null;
+  productos[i] = {
+    ...productos[i],
+    ...updates,
+    price: toNumberSafe(updates.price ?? productos[i].price),
+    stock: updates.stock !== undefined ? Number(updates.stock) : productos[i].stock,
+    updatedAt: Date.now()
+  };
+  saveToStorage();
+  renderList();
+  return productos[i];
+}
+
+function deleteProduct(id){
+  productos = productos.filter(p => p.id !== id);
+  saveToStorage();
+  renderList();
+}
+
+/* --- eventos UI --- */
+form.addEventListener('submit', (ev)=>{
+  ev.preventDefault();
+  formMsg.textContent = '';
+  const name = nameInput.value.trim();
+  const price = priceInput.value.trim();
+
+  if(!name){
+    formMsg.textContent = 'Ingresa el nombre del producto.';
+    return nameInput.focus();
+  }
+  if(!price || isNaN(parseFloat(price.replace(',','.')))){
+    formMsg.textContent = 'Precio inválido.';
+    return priceInput.focus();
+  }
+
+  submitBtn.disabled = true;
+  submitBtn.textContent = 'Guardando...';
+
+  const producto = addProduct({
+    name, price, category: categoryInput.value, stock: stockInput.value, description: descriptionInput.value
+  });
+
+  // breve feedback
+  setTimeout(()=>{
+    submitBtn.disabled = false;
+    submitBtn.textContent = 'Guardar';
+    formMsg.textContent = 'Producto creado.';
+    formMsg.style.color = 'green';
+    clearForm();
+    setTimeout(()=> formMsg.textContent = '', 2500);
+  }, 300);
+});
+
+clearBtn.addEventListener('click', (e)=>{
+  e.preventDefault();
+  clearForm();
+});
+
+function clearForm(){
+  nameInput.value = '';
+  priceInput.value = '';
+  categoryInput.value = 'general';
+  stockInput.value = '';
+  descriptionInput.value = '';
+  formMsg.textContent = '';
+  nameInput.focus();
+}
+
+/* delete handler */
+function handleDelete(id){
+  const ok = confirm('¿Eliminar producto? Esta acción no se puede deshacer.');
+  if(!ok) return;
+  deleteProduct(id);
+}
+
+/* edit modal */
+function openEditModal(id){
+  const p = productos.find(x=>x.id===id);
+  if(!p) return alert('Producto no encontrado.');
+  editId.value = p.id;
+  editName.value = p.name;
+  editCategory.value = p.category;
+  editPrice.value = p.price;
+  editStock.value = p.stock;
+  editDescription.value = p.description;
+  modalBack.style.display = 'flex';
+  modalBack.setAttribute('aria-hidden', 'false');
+  editName.focus();
+}
+function closeEditModal(){
+  modalBack.style.display = 'none';
+  modalBack.setAttribute('aria-hidden', 'true');
+}
+
+closeModal.addEventListener('click', closeEditModal);
+cancelEdit.addEventListener('click', closeEditModal);
+modalBack.addEventListener('click', (e)=>{
+  if(e.target === modalBack) closeEditModal();
+});
+
+editForm.addEventListener('submit', (ev)=>{
+  ev.preventDefault();
+  const id = editId.value;
+  if(!id) return;
+  const name = editName.value.trim();
+  const price = editPrice.value.trim();
+  if(!name){ alert('Nombre requerido'); return; }
+  if(!price || isNaN(parseFloat(price.replace(',','.')))){ alert('Precio inválido'); return; }
+
+  updateProduct(id, {
+    name, price: toNumberSafe(price), category: editCategory.value, stock: editStock.value, description: editDescription.value
+  });
+  closeEditModal();
+});
+
+/* búsqueda y orden */
+searchInput.addEventListener('input', ()=>{
+  renderList();
+});
+sortSelect.addEventListener('change', renderList);
+
+/* export / import */
+exportBtn.addEventListener('click', ()=>{
+  const data = JSON.stringify(productos, null, 2);
+  const blob = new Blob([data], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'productos.json';
+  a.click();
+  URL.revokeObjectURL(url);
+});
+
+importBtn.addEventListener('click', ()=> fileImport.click());
+fileImport.addEventListener('change', (e)=>{
+  const file = e.target.files && e.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = ()=>{
+    try{
+      const arr = JSON.parse(reader.result);
+      if(!Array.isArray(arr)) throw new Error('JSON no es array');
+      // validación simple: mapear solo objetos con name y price
+      const mapped = arr.map(item => ({
+        id: item.id || uid(),
+        name: item.name || 'Sin nombre',
+        price: toNumberSafe(item.price),
+        category: item.category || 'general',
+        stock: item.stock !== undefined ? Number(item.stock) : 0,
+        description: item.description || '',
+        createdAt: item.createdAt || Date.now(),
+        updatedAt: Date.now()
+      }));
+      productos = productos.concat(mapped);
+      saveToStorage();
+      renderList();
+      alert('Importación finalizada: ' + mapped.length + ' ítems añadidos.');
+    }catch(err){
+      alert('Error leyendo archivo: ' + err.message);
+    }
+  };
+  reader.readAsText(file);
+  // limpiar input para permitir reimportar mismo archivo si hace falta
+  fileImport.value = '';
+});
+
+/* inicialización */
+function bootstrap(){
+  loadFromStorage();
+  renderList();
+}
+bootstrap();
+
+</script>
+</body>
+</html>
